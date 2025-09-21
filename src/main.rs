@@ -1,6 +1,6 @@
 /* CLI tool that query NVD (National Vulnerability Database) to check for vulnerabilities in an software package */
 use clap::Parser;
-use reqwest::{StatusCode, blocking::Client, header::HeaderMap};
+use reqwest::{blocking::Client, header::HeaderMap};
 
 #[derive(Parser, Debug)]
 struct Args {
@@ -8,11 +8,6 @@ struct Args {
     package: String,
 
     #[arg(short, long)]
-    version: String,
-}
-
-struct NVDReqestParams {
-    package: String,
     version: String,
 }
 
@@ -81,17 +76,19 @@ pub fn parse_cves(response: Response) {
         }
     };
 
-    // 2) "vulnerabilities" 配列を辿る
+    // 2) "vulnerabilities"
+    //    記述方法について　1. let-else構文を使用している v["vulnerabilities"][0..last]の部分の参照を変数としてvulnsに格納
     let Some(vulns) = v.get("vulnerabilities").and_then(|x| x.as_array()) else {
-        eprintln!("[!] JSON does not contain 'vulnerabilities' array");
+        println!("🎯 No CVEs found");
         return;
     };
 
     if vulns.is_empty() {
-        println!("No CVEs found.");
+        println!("🎯 No CVEs found");
         return;
     }
 
+    /*　各CVEから詳細の情報を取り出す */
     for item in vulns {
         let cve = item.get("cve").unwrap_or(&Value::Null);
 
@@ -100,11 +97,15 @@ pub fn parse_cves(response: Response) {
             .get("id")
             .and_then(|x| x.as_str())
             .unwrap_or("<unknown>");
-        let published = cve.get("published").and_then(|x| x.as_str()).unwrap_or("-");
+
+        let published = cve
+            .get("published")
+            .and_then(|x| x.as_str())
+            .unwrap_or("---------------");
         let last_modified = cve
             .get("lastModified")
             .and_then(|x| x.as_str())
-            .unwrap_or("-");
+            .unwrap_or("---------------");
 
         // --- 説明（英語優先、なければ先頭）---
         let description = cve
@@ -158,7 +159,7 @@ pub fn parse_cves(response: Response) {
             println!("Description  : {short}");
         }
         if !first_ref.is_empty() {
-            println!("Ref          : {first_ref}");
+            println!("Ref (first)  : {first_ref}");
         }
     }
 }
